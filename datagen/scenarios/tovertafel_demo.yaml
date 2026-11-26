@@ -1,0 +1,175 @@
+name: tovertafel_demo
+description: >
+  Hand-tracking interaction with a table-projected game. A hidden severity score drives attention,
+  hesitation, reaction time, hand speed and engagement. Illustrative numbers only.
+clock_hz: 30
+
+params:
+  noise: 1.0        # scales all measurement noise
+  effect: 1.0       # scales how strongly severity changes behaviour
+  individual: 1.0   # scales between-person and between-day variability
+
+population:
+  participants: 300
+  sessions_per_participant: 4
+  session_minutes: {dist: uniform, low: 10, high: 30}
+  days_between_sessions: 7
+
+sensor_dropouts:
+  tracker: {starts_per_min: "0.5 * noise", duration_s: {dist: uniform, low: 0.2, high: 2.0}}
+
+nodes:
+  # ---------- building blocks: participant ----------
+  severity:
+    description: how impaired the person is at the start, 0 (none) to 1 (severe)
+    scope: participant
+    type: random
+    dist: {dist: beta, a: 2.0, b: 2.5}
+  decline_per_month:
+    description: how fast the person's severity increases per month
+    scope: participant
+    type: random
+    dist: {dist: normal, mean: 0.015, sd: 0.01}
+    clip: [0, 0.05]
+  baseline_rt_ms:
+    description: the person's normal reaction time in milliseconds, before any impairment
+    scope: participant
+    type: random
+    dist: {dist: normal, mean: 650, sd: "80 * individual"}
+    clip: [400, 1000]
+  baseline_speed:
+    description: the person's normal hand speed in m/s, before any impairment
+    scope: participant
+    type: random
+    dist: {dist: lognormal, mean_log: -1.2, sd_log: "0.3 * individual"}   # ≈ 0.30 m/s
+  motor_pace:
+    scope: participant
+    type: random
+    description: a person's natural movement rhythm, unrelated to severity (between-person variability)
+    dist: {dist: normal, mean: 0, sd: "0.6 * individual"}
+  alertness:
+    scope: participant
+    type: random
+    description: a person's general alertness / attention span, unrelated to severity
+    dist: {dist: normal, mean: 0, sd: "0.5 * individual"}
+
+  # ---------- building blocks: session ----------
+  severity_now:
+    description: severity on the day of this session (start value plus decline)
+    scope: session
+    type: formula
+    expr: "clip(severity + decline_per_month * days / 30, 0, 1)"
+  day_form:
+    description: how good a day this is for the person (positive = better than usual)
+    scope: session
+    type: random
+    dist: {dist: normal, mean: 0, sd: "0.15 * individual"}
+  fatigue_rate:
+    description: how quickly the person tires during this session (faster when more impaired)
+    scope: session
+    type: formula
+    expr: "0.015 * (1 + 1.5 * severity_now)"          # per minute
+
+  # ---------- building blocks: frame ----------
+  fatigue:
+    description: how tired the person is at this moment; grows during the session
+    scope: frame
+    type: formula
+    expr: "clip(fatigue_rate * t_min, 0, 1)"
+  attention:
+    description: whether the person is focused, drifting or absent at this moment
+    scope: frame
+    type: markov
+    states: [focused, drifting, absent]
+    initial: {focused: 0.8, drifting: 0.15, absent: 0.05}
+    dwell_s:
+      focused:  {dist: lognormal, mean_log: "log(40) - 1.0*effect*severity_now - 0.7*fatigue + day_form + alertness", sd_log: 0.5}
+      drifting: {dist: lognormal, mean_log: "log(6) + 0.6*effect*severity_now", sd_log: 0.5}
+      absent:   {dist: lognormal, mean_log: "log(3) + 0.8*effect*severity_now + 0.5*fatigue - 0.5*alertness", sd_log: 0.6}
+    next:
+      focused:  {drifting: "0.85", absent: "0.15 * (1 + 2*effect*severity_now)"}
+      drifting: {focused: "0.7 - 0.3*effect*severity_now", absent: "0.3 + 0.3*effect*severity_now"}
+      absent:   {focused: "0.4", drifting: "0.6"}
+
+  # ---------- channels ----------
+  hesitation:
+    description: whether the hand is moving, briefly paused or fully stopped (from the hand tracker)
+    scope: frame
+    type: markov
+    observed: true
+    states: [moving, brief_pause, full_stop]
+    initial: {moving: 0.7, brief_pause: 0.2, full_stop: 0.1}
+    dwell_s:
+      moving:      {dist: lognormal, mean_log: "log(4) - 0.8*effect*severity_now - 0.6*(attention != 'focused') + motor_pace + day_form", sd_log: 0.6}
+      brief_pause: {dist: lognormal, mean_log: "log(0.5) + 0.4*effect*severity_now", sd_log: 0.4}
+      full_stop:   {dist: lognormal, mean_log: "log(1.5) + 0.6*effect*severity_now + 0.8*(attention == 'absent') - 0.5*motor_pace", sd_log: 0.5}
+    next:
+      moving:      {brief_pause: "0.8", full_stop: "0.2 + 0.3*effect*severity_now + 0.5*(attention == 'absent')"}
+      brief_pause: {moving: "0.8 - 0.3*effect*severity_now", full_stop: "0.2 + 0.3*effect*severity_now"}
+      full_stop:   {moving: "0.6", brief_pause: "0.4"}
+    noise:
+      - {type: flip, p: "0.01 * noise"}
+      - {type: dropout, shared: tracker}
+
+  hand_speed:
+    scope: frame
+    type: smooth
+    observed: true
+    description: hand speed in m/s
+    mean: >-
+      where(hesitation == 'moving',
+            baseline_speed * (1 - 0.25*effect*severity_now) * (1 - 0.3*fatigue),
+            where(hesitation == 'brief_pause', 0.04, 0.0))
+    reversion_s: 0.3
+    sd: 0.03
+    clip: [0, null]
+    noise:
+      - {type: jitter, sd: "0.01 * noise"}
+      - {type: dropout, shared: tracker}
+
+  engagement:
+    scope: frame
+    type: smooth
+    observed: true
+    description: 0–1 engagement estimate (e.g. orientation toward the table)
+    mean: "where(attention == 'focused', 0.85, where(attention == 'drifting', 0.5, 0.15)) - 0.2*fatigue"
+    reversion_s: 2.0
+    sd: 0.07
+    clip: [0, 1]
+    noise:
+      - {type: jitter, sd: "0.05 * noise"}
+      - {type: quantize, step: 0.01}
+
+  stimulus:
+    scope: event
+    type: event
+    observed: true
+    description: a game prompt the player should react to
+    rate_per_min: "8"
+    min_gap_s: 1.5
+    fields:
+      responded:
+        dist: bernoulli
+        p: "where(attention == 'absent', 0.15, where(attention == 'drifting', 0.75, 0.97)) * (1 - 0.15*effect*severity_now)"
+      rt_ms:
+        dist: lognormal
+        mean_log: "log(baseline_rt_ms) + 0.35*effect*severity_now + 0.25*(attention == 'drifting') + 0.15*(hesitation != 'moving') + 0.2*fatigue - day_form"
+        sd_log: "0.18 + 0.12*effect*severity_now"
+        when: responded
+      correct:
+        dist: bernoulli
+        p: "clip(0.95 - 0.3*effect*severity_now + 0.1*alertness, 0, 1)"
+        when: responded
+    noise:
+      - {field: rt_ms, type: jitter, sd: "15 * noise"}
+      - {field: rt_ms, type: outlier, p: "0.02 * noise", scale: 3}
+      - {type: drop_event, p: "0.01 * noise"}
+
+features: auto
+
+label:
+  node: severity_now
+  stages:
+    - {name: mild, max: 0.33}
+    - {name: moderate, max: 0.66}
+    - {name: severe, max: 1.0}

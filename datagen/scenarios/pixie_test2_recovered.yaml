@@ -1,0 +1,70 @@
+# Recovered from out/gui_pixie_test2/scenario.resolved.yaml (dataset generated 2026-11-26 11:38).
+name: pixie_test2_recovered
+description: ''
+clock_hz: 30
+params: {}
+population:
+  participants: 100
+  sessions_per_participant: 10
+  session_minutes:
+    dist: uniform
+    low: 10
+    high: 20
+  days_between_sessions: 7
+nodes:
+  sleep_score:
+    scope: session
+    type: random
+    description: 'How well slept is the participant? 0=sleep deprived, 1=overslept,
+      target: 0.5'
+    dist:
+      dist: normal
+      mean: 0.5 - 0.2*(smoker == 'active')
+      sd: 0.35
+    clip:
+    - 0.0
+    - 1.0
+  smoker:
+    scope: participant
+    type: random
+    dist:
+      dist: choice
+      weights:
+        none: 25.0
+        active: 10.0
+        ex: 65.0
+  hand_jitter:
+    scope: frame
+    type: markov
+    observed: true
+    description: How frequently jittering hand movement is measured.
+    states:
+    - jittering
+    - stable
+    initial:
+      jittering: 1
+      stable: 1
+    dwell_s:
+      jittering:
+        dist: lognormal
+        mean_log: log(15) - 0.5108*sleep_score
+        sd_log: 0.5
+      stable:
+        dist: lognormal
+        mean_log: log(60)
+        sd_log: 0.5
+    next:
+      jittering:
+        stable: '1'
+      stable:
+        jittering: '1'
+features: auto
+label:
+  node: sleep_score
+  stages:
+  - name: low
+    max: 0.3333
+  - name: medium
+    max: 0.6667
+  - name: high
+    max: 1.0

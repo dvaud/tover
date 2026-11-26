@@ -1,0 +1,45 @@
+[project]
+name = "sdg"
+version = "0.1.0"
+description = "Rules-based synthetic time-series generator: building blocks -> connections -> channels -> features -> label"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pandas>=2.1",
+    "pyarrow>=14",
+    "pydantic>=2.5",
+    "pyyaml>=6",
+    "typer>=0.12",
+    "joblib>=1.3",
+    "ruamel-yaml>=0.18",
+]
+
+[project.optional-dependencies]
+ml = ["scikit-learn>=1.3", "matplotlib>=3.8", "statsmodels>=0.14"]
+gui = ["streamlit>=1.50", "scikit-learn>=1.3"]
+
+[project.scripts]
+sdg = "sdg.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sdg"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

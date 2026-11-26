@@ -1,0 +1,91 @@
+# Reaction speed and dementia.
+# Each task prompt records one yes/no fact: was the first intentional movement on time, or observably late?
+# People with dementia take 1.7x as long as healthy people on easy tasks and 2.1x as long on difficult ones
+# (moderate: 1.9x, an assumed in-between value). Illustrative numbers only.
+name: pixie_test2
+description: >
+  A person reacts to on-screen tasks of varying difficulty. Dementia slows the first intentional movement
+  (x1.7 on easy, x1.9 on moderate, x2.1 on difficult tasks); the sensor only records whether each reaction was
+  on time or observably late.
+clock_hz: 30
+
+params:
+  normal_rt_ms: 600     # typical first-movement time of a healthy person on an easy task (ms)
+  late_factor: 1.5      # a reaction counts as late when it takes more than this many times the healthy norm
+  dementia_share: 0.4   # share of simulated people who have dementia
+
+population:
+  participants: 100
+  sessions_per_participant: 3
+  session_minutes: {dist: uniform, low: 10, high: 20}
+  days_between_sessions: 7
+
+nodes:
+  # ---------- hidden factors ----------
+  dementia:
+    scope: participant
+    type: random
+    description: whether the person has dementia (1) or is healthy (0)
+    dist: {dist: bernoulli, p: dementia_share}
+
+  baseline_rt_ms:
+    scope: participant
+    type: random
+    description: the person's own typical first-movement time on an easy task, before any dementia effect (ms)
+    dist: {dist: normal, mean: normal_rt_ms, sd: 80}
+    clip: [400, 900]
+
+  first_move_ms:
+    scope: frame
+    type: random
+    description: >
+      how long the first intentional movement would take if a task appeared now (ms). Difficulty slows
+      everyone; dementia multiplies the time by 1.7 (easy), 1.9 (moderate) or 2.1 (difficult).
+    dist:
+      dist: lognormal
+      mean_log: >-
+        log(baseline_rt_ms)
+        + log(where(task_difficulty == 'difficult', 1.5, where(task_difficulty == 'moderate', 1.2, 1.0)))
+        + dementia * log(where(task_difficulty == 'difficult', 2.1, where(task_difficulty == 'moderate', 1.9, 1.7)))
+      sd_log: 0.25
+
+  # ---------- measurements ----------
+  task_difficulty:
+    scope: frame
+    type: markov
+    observed: true
+    description: How complex the task on screen is.
+    states: [easy, moderate, difficult]
+    initial: {easy: 1, moderate: 1, difficult: 1}
+    dwell_s:
+      easy: {dist: lognormal, mean_log: "log(6)", sd_log: 0.5}
+      moderate: {dist: lognormal, mean_log: "log(3)", sd_log: 0.5}
+      difficult: {dist: lognormal, mean_log: "log(1)", sd_log: 0.5}
+    next:
+      easy: {moderate: "1", difficult: "1"}
+      moderate: {easy: "1", difficult: "1"}
+      difficult: {easy: "1", moderate: "1"}
+
+  reaction_speed:
+    scope: event
+    type: event
+    observed: true
+    description: >
+      one task prompt; records whether the first intentional movement came within the normal timeframe (0) or
+      was observably late (1). The exact time is not recorded.
+    rate_per_min: 6
+    min_gap_s: 2
+    fields:
+      late:
+        dist: bernoulli
+        p: >-
+          1.0 * (first_move_ms > late_factor * normal_rt_ms
+                 * where(task_difficulty == 'difficult', 1.5, where(task_difficulty == 'moderate', 1.2, 1.0)))
+
+features: auto
+
+label:
+  node: dementia
+  stages:
+    - {name: healthy, max: 0.5}
+    - {name: dementia, max: 1.0}

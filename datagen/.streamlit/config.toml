@@ -1,0 +1,10 @@
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+# A calm blue for primary buttons, sliders and selections; it matches the pipeline ribbon and the charts'
+# "recorded" colour. Light/dark follow the viewer's system setting.
+primaryColor = "#1d4ed8"

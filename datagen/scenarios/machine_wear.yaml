@@ -1,0 +1,115 @@
+# Genericity test: nothing about hand tracking or dementia. Same engine, same example scripts.
+name: machine_wear
+description: >
+  Industrial machines monitored by a vibration and a temperature sensor. A hidden wear level makes the
+  machine overload more often, vibrate harder, run hotter and throw more faults. Illustrative numbers only.
+clock_hz: 10
+
+params:
+  noise: 1.0        # scales sensor noise
+  effect: 1.0       # scales how strongly wear changes behaviour
+  individual: 1.0   # scales machine-to-machine and run-to-run variability
+
+population:
+  participants: 120               # here: machines
+  sessions_per_participant: 3     # here: monitored runs
+  session_minutes: {dist: uniform, low: 20, high: 40}
+  days_between_sessions: 30
+
+sensor_dropouts:
+  logger: {starts_per_min: "0.2 * noise", duration_s: {dist: uniform, low: 1, high: 5}}
+
+nodes:
+  # ---------- building blocks: per machine ----------
+  wear:
+    description: how worn the machine is, 0 (new) to 1 (worn out)
+    scope: participant
+    type: random
+    dist: {dist: beta, a: 2.0, b: 2.0}
+  base_vibration:
+    description: the machine's normal vibration level in mm/s when new
+    scope: participant
+    type: random
+    dist: {dist: lognormal, mean_log: 0.0, sd_log: "0.15 * individual"}   # ~1 mm/s
+  ambient_temp:
+    description: the temperature of the room the machine stands in, in °C
+    scope: participant
+    type: random
+    dist: {dist: normal, mean: 22, sd: "2 * individual"}
+
+  # ---------- building blocks: per run ----------
+  load:
+    description: how hard the machine is worked during this run (0-1)
+    scope: session
+    type: random
+    dist: {dist: uniform, low: "0.5 - 0.2*individual", high: "0.5 + 0.2*individual"}
+    clip: [0.05, 1]
+
+  # ---------- building blocks: per frame ----------
+  mode:
+    description: whether the machine is idle, running or overloaded at this moment
+    scope: frame
+    type: markov
+    states: [idle, running, overload]
+    initial: {idle: 0.5, running: 0.5}
+    dwell_s:
+      idle:     {dist: gamma, shape: 2, scale: "30 * (1.2 - load)"}
+      running:  {dist: lognormal, mean_log: "log(120) - 0.8*effect*wear", sd_log: 0.5}
+      overload: {dist: lognormal, mean_log: "log(10) + 1.0*effect*wear", sd_log: 0.4}
+    next:
+      idle:     {running: "1"}
+      running:  {idle: "0.8 - 0.4*effect*wear", overload: "0.2 + 0.4*effect*wear"}
+      overload: {running: "0.7", idle: "0.3"}
+
+  # ---------- channels ----------
+  vibration:
+    scope: frame
+    type: smooth
+    observed: true
+    description: RMS vibration in mm/s
+    mean: >-
+      base_vibration * (1 + 1.5*effect*wear) *
+      where(mode == 'idle', 0.1, where(mode == 'running', 1.0 + load, 2.5))
+    reversion_s: 0.5
+    sd: "0.15 * (1 + effect*wear)"
+    clip: [0, null]
+    noise:
+      - {type: jitter, sd: "0.1 * noise"}
+      - {type: outlier, p: "0.002 * noise", scale: 4}
+      - {type: dropout, shared: logger}
+
+  temperature:
+    scope: frame
+    type: smooth
+    observed: true
+    description: housing temperature in °C (slow)
+    mean: "ambient_temp + where(mode == 'idle', 5, where(mode == 'running', 25 + 15*load, 45)) + 10*effect*wear"
+    reversion_s: 60
+    sd: 1.5
+    noise:
+      - {type: jitter, sd: "0.3 * noise"}
+      - {type: quantize, step: 0.5}
+      - {type: dropout, shared: logger}
+
+  fault:
+    scope: event
+    type: event
+    observed: true
+    description: a logged fault code
+    rate_per_min: "where(mode == 'overload', 0.6, where(mode == 'running', 0.05, 0.005)) * (1 + 3*effect*wear)"
+    min_gap_s: 5
+    fields:
+      severity_code: {dist: poisson, lam: "1 + 2*effect*wear + (mode == 'overload')"}
+      cleared_s: {dist: lognormal, mean_log: "log(20) + 0.8*effect*wear", sd_log: 0.5}
+    noise:
+      - {type: drop_event, p: "0.05 * noise"}
+      - {field: cleared_s, type: jitter, sd: "2 * noise"}
+
+features: auto
+
+label:
+  node: wear
+  stages:
+    - {name: ok, max: 0.4}
+    - {name: service, max: 0.7}
+    - {name: replace, max: 1.0}

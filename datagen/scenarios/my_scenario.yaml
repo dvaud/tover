@@ -1,0 +1,38 @@
+# A blank scenario — add hidden factors, measurements and a target in Build (or edit the YAML).
+name: my_scenario
+description: ""
+clock_hz: 30
+
+params: {}
+
+population:
+  participants: 100
+  sessions_per_participant: 3
+  session_minutes: {dist: uniform, low: 10, high: 20}
+  days_between_sessions: 7
+
+nodes:
+  age:
+    scope: participant
+    type: random
+    dist: {dist: normal, mean: 70.0, sd: 20.0}
+  reaction_speed:
+    scope: frame
+    type: markov
+    observed: true
+    states: [normal, slow]
+    initial: {normal: 1, slow: 1}
+    dwell_s:
+      normal: {dist: lognormal, mean_log: "log(10) + 0.1823*age", sd_log: 0.5}
+      slow: {dist: lognormal, mean_log: "log(20)", sd_log: 0.5}
+    next:
+      normal: {slow: "1"}
+      slow: {normal: "1"}
+
+features: auto
+label:
+  node: age
+  stages:
+    - {name: low, max: 77.32}
+    - {name: medium, max: 89.86}
+    - {name: high, max: 102.4}

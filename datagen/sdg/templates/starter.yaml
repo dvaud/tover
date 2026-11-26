@@ -1,0 +1,77 @@
+# A small, complete scenario to copy from. Every line is explained.
+#
+# How it fits together:
+#   hidden factors (not measured)  -->  measurements (what sensors record)  -->  features per session  -->  model
+# A "connection" is simply a name used inside another node's formula.
+# Check your edits with:   sdg validate my_scenario.yaml     Explain it in words:   sdg explain my_scenario.yaml
+
+name: starter
+description: >
+  A person uses an interactive app. A hidden "impairment" level makes them less attentive, slower to move and
+  slower to respond to prompts. Illustrative numbers only.
+clock_hz: 30                      # samples per second for continuous measurements
+
+params:                           # named knobs you can use in any formula and change without editing the formulas
+  noise: 1.0                      # scales all measurement noise (0 = perfect sensors)
+  effect: 1.0                     # scales how strongly impairment changes behaviour (0 = no effect)
+
+population:
+  participants: 100               # how many simulated people
+  sessions_per_participant: 3     # sessions per person
+  session_minutes: {dist: uniform, low: 10, high: 20}   # each session lasts a random 10-20 minutes
+  days_between_sessions: 7
+
+nodes:
+  # ---------- hidden factors ----------
+  impairment:                     # THE TARGET: what the model will try to predict (see `label` at the bottom)
+    scope: participant            # one value per person (other scopes: session, frame = every sample, event)
+    type: random                  # drawn at random...
+    dist: {dist: beta, a: 2, b: 2}  # ...between 0 and 1, mostly in the middle
+
+  attention:                      # a hidden state that switches over time
+    scope: frame
+    type: markov                  # "switches between states"
+    states: [focused, distracted]
+    initial: {focused: 0.9, distracted: 0.1}       # how likely each state is at the start
+    dwell_s:                                       # how long each visit to a state lasts (seconds)
+      focused:    {dist: lognormal, mean_log: "log(30) - 1.0*effect*impairment", sd_log: 0.5}  # ~30 s, shorter when impaired
+      distracted: {dist: lognormal, mean_log: "log(5) + 0.5*effect*impairment", sd_log: 0.5}   # ~5 s, longer when impaired
+    next:                                          # where to go after leaving a state (weights)
+      focused:    {distracted: 1}
+      distracted: {focused: 1}
+
+  # ---------- measurements ----------
+  speed:                          # a continuous signal recorded every sample
+    scope: frame
+    type: smooth                  # "a smoothly varying signal" that follows its mean
+    observed: true                # observed = measured: it gets noise and features
+    description: movement speed in m/s
+    mean: "0.3 * (1 - 0.4*effect*impairment) * where(attention == 'focused', 1.0, 0.3)"
+    reversion_s: 0.5              # how quickly it follows changes in the mean (seconds)
+    sd: 0.03                      # how much it wobbles on its own
+    clip: [0, null]               # never below 0
+    noise:
+      - {type: jitter, sd: "0.01 * noise"}                         # random sensor wobble
+      - {type: dropout, starts_per_min: "0.5 * noise", duration_s: {dist: uniform, low: 0.2, high: 2}}  # sensor gaps
+
+  prompt:                         # irregular events, each with values
+    scope: event
+    type: event
+    observed: true
+    description: an on-screen prompt the person should react to
+    rate_per_min: 6               # about 6 prompts a minute
+    min_gap_s: 2                  # at least 2 s apart
+    fields:
+      responded: {dist: bernoulli, p: "where(attention == 'focused', 0.95, 0.5)"}      # yes/no
+      rt_ms: {dist: lognormal, mean_log: "log(600) + 0.4*effect*impairment", sd_log: 0.2, when: responded}  # only if responded
+    noise:
+      - {field: rt_ms, type: jitter, sd: "20 * noise"}
+
+features: auto                    # compute every standard statistic for every measurement
+
+label:
+  node: impairment                # the hidden factor the model predicts
+  stages:                         # cut-offs for turning the prediction into groups (max is inclusive)
+    - {name: low, max: 0.33}
+    - {name: medium, max: 0.66}
+    - {name: high, max: 1.0}

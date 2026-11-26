@@ -1,0 +1,16 @@
+# A blank scenario — add hidden factors, measurements and a target in Build (or edit the YAML).
+name: new_scenario
+description: ""
+clock_hz: 30
+
+params: {}
+
+population:
+  participants: 100
+  sessions_per_participant: 3
+  session_minutes: {dist: uniform, low: 10, high: 20}
+  days_between_sessions: 7
+
+nodes: {}
+
+features: auto
