@@ -33,7 +33,7 @@ uv sync --extra ml --extra gui
 
 ## Try it
 
-**In the browser:** `uv run streamlit run gui/app.py`, then click **Run quick demo**.
+**In the browser:** `uv run streamlit run gui/app.py`, then click **Run quick demo** to simulate a small dataset you can inspect and export.
 
 **On the command line:**
 
@@ -54,7 +54,6 @@ uv run sdg train out/real
 ```
 
 `uv run sdg export scenarios/tovertafel_demo.yaml --out example_data` writes a complete example in that layout.
-In the browser, Step 5 → **Load saved dataset from disk** opens the `out/real` folder too.
 See **[docs/real-data.md](docs/real-data.md)**.
 
 ## Change the rules

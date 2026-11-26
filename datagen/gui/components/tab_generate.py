@@ -549,7 +549,7 @@ def render_generate_tab(
     # ---- Results display ----------------------------------------------------
     dataset = st.session_state.get("dataset")
     if dataset is None:
-        st.info("Nothing generated yet. Click **Generate dataset**, or open a saved dataset in Step 5.")
+        st.info("Nothing generated yet. Click **Generate dataset**, or run a quick demo in Step 1.")
         return
 
     st.divider()
@@ -559,15 +559,8 @@ def render_generate_tab(
     stages = dataset.get("stages") or []
     label_node = dataset.get("label_node") or "target"
 
-    hdr_l, hdr_r = st.columns([3.5, 1.5], vertical_alignment="center")
     demo_tag = " (quick demo)" if dataset.get("is_quick_demo") else ""
-    hdr_l.subheader(f"Dataset: {dataset.get('scenario_name', 'dataset')}{demo_tag}")
-    hdr_r.button(
-        "Continue to Train & evaluate",
-        icon=":material/arrow_forward:",
-        width="stretch",
-        on_click=lambda: st.session_state.__setitem__("active_step", "Train & evaluate"),
-    )
+    st.subheader(f"Dataset: {dataset.get('scenario_name', 'dataset')}{demo_tag}")
 
     prov_caption = dataset_provenance_caption(dataset)
     if prov_caption:
@@ -648,7 +641,7 @@ def render_generate_tab(
             st.subheader("Feature check")
             check_df = build_feature_check_table(df)
             n_const = int(check_df["Constant?"].sum())
-            const_note = f" ({n_const} constant feature(s) will be skipped during training.)" if n_const else ""
+            const_note = f" ({n_const} constant feature(s) carry no information.)" if n_const else ""
             st.caption(
                 f"Quick check of all {len(feat_cols)} model features before training: missing share, whether a feature "
                 f"never varies, and monotonic correlation (Spearman ρ) with the target (`{label_node}`).{const_note}"

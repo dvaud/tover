@@ -258,8 +258,8 @@ def test_gui_new_blank_scenario_build_save_and_draft_steps(tmp_path, monkeypatch
     assert not any(b.label == "Run quick demo" for b in app.button)
     assert any(b.key == "overview_open_build" for b in app.button)
 
-    # Steps 2-5 show friendly draft st.info + jump button (no red errors)
-    for step_idx in (2, 3, 4, 5):
+    # Steps 2-4 show friendly draft st.info + jump button (no red errors)
+    for step_idx in (2, 3, 4):
         app.button(key=f"pipeline_step_{step_idx}").click().run()
         assert not app.exception, (step_idx, app.exception)
         assert not app.error, (step_idx, [e.value for e in app.error])

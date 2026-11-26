@@ -82,7 +82,7 @@ def _draft_checklist_banner(cs: CompiledScenario) -> None:
             for ok, lbl in checks
         ]
         st.info(
-            "**Draft checklist** — complete these items to simulate and train:\n\n" + "\n".join(lines),
+            "**Draft checklist** — complete these items to simulate:\n\n" + "\n".join(lines),
             icon=":material/construction:",
         )
     elif not cs.channels:

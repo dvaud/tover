@@ -1,7 +1,7 @@
 # `sdg` GUI
 
-A simple web interface for exploring synthetic time-series scenarios, generating datasets, and checking how well a
-model can predict the hidden target.
+A simple web interface for exploring synthetic time-series scenarios and generating exportable datasets. Testing a
+model on the data is done separately (on the exported files, or with `sdg train`).
 
 ## Launch
 
@@ -14,12 +14,12 @@ uv run streamlit run gui/app.py
 ## One-click quick demo
 
 Open the app and click **Run quick demo** on Step 1. It simulates a compact population (up to 100 participants × 3
-sessions) using the selected scenario and your knob settings from Step 2, trains a model, and jumps straight to the
-results with a plain-English summary.
+sessions) in memory using the selected scenario and your knob settings from Step 2, and opens it in Step 4 to inspect
+and export.
 
-## The five steps
+## The four steps
 
-The clickable five-step bar at the top of the page moves between steps and shows live status cues (unsaved changes,
+The clickable four-step bar at the top of the page moves between steps and shows live status cues (unsaved changes,
 changed knobs, or an out-of-date dataset). The sidebar holds the scenario picker (with unsaved-change protection when
 switching, reloading, or creating a scenario), the active dataset summary, and a quick glossary.
 
@@ -38,21 +38,6 @@ switching, reloading, or creating a scenario), the active dataset summary, and a
    **Keep previous run** timestamped subfolders; population, seed and export options stay in sync with Step 2), then
    review **Distributions**, **Feature check** (missing %, constant flags, Spearman ρ with the target and per-stage
    feature distributions), and **Data & export** (table preview and CSV download).
-5. **Train & evaluate**: cross-validated regression on the active session dataset or any saved one from disk (with
-   manifest-enriched picker labels and a **Use this dataset** sync button). The headline uses the same R² bands and
-   small-data warnings as `sdg train`, reports error reduction versus the average-only baseline, adjusts chance stage
-   accuracy for populated stages, suggests next steps, and updates all charts (including **Most influential features**)
-   for the inspected model. Click **Pin result** to build a **Compare runs** table across knob, model or scenario
-   changes.
-
-### Your own recordings
-
-Step 5 → **Load saved dataset from disk** accepts any folder that contains a `features.parquet`, including one made
-from real recordings with `sdg features` (see [docs/real-data.md](../docs/real-data.md)). When `manifest.json` marks
-the source as real recordings, Step 5 shows real-data caveats instead of the synthetic-rules disclaimer. If
-`scenario.resolved.yaml` is missing alongside a saved dataset, Step 5 warns that stage cut-offs were borrowed from
-the currently open scenario. Sessions without a target (`label` column) value are left out of training, as in
-`sdg train`, and unlabelled feature tables explain how to add `label` in `sessions.csv`.
 
 ### When something goes wrong
 

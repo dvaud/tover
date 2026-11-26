@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-from unittest.mock import patch
 
 import pandas as pd
 import pytest
@@ -221,26 +220,6 @@ def _import_gui_state():
     return gs
 
 
-def test_cached_train_evaluate_does_not_retrain_when_top_k_changes():
-    gs = _import_gui_state()
-    sc = Scenario.from_yaml(MACHINE_PATH)
-    df = simulate(sc, participants=12, sessions=2, seed=2, jobs=1)
-    stages = tuple(sc.compiled.stages)
-
-    gs.cached_train_evaluate.clear()
-    with patch("gui.state.train_evaluate", wraps=train_evaluate) as spy:
-        r_all = gs.cached_train_evaluate(df, stages, level="session", n_splits=3, seed=0)
-        r_10 = gs.cached_train_evaluate(df, stages, level="session", n_splits=3, seed=0, top_k=10)
-        r_5 = gs.cached_train_evaluate(df, stages, level="session", n_splits=3, seed=0, top_k=5)
-        assert spy.call_count == 1
-        assert spy.call_args.kwargs["top_k"] is None
-
-    assert len(r_all["coefficients"]["ridge"]) == r_all["n_features"]
-    assert len(r_10["coefficients"]["ridge"]) == 10
-    assert len(r_5["coefficients"]["ridge"]) == 5
-    assert r_5["coefficients"]["ridge"] == r_all["coefficients"]["ridge"][:5]
-
-
 def test_provenance_signature_mismatch_and_caption():
     gs = _import_gui_state()
     demo_yaml = DEMO_PATH.read_text(encoding="utf-8")
@@ -340,7 +319,7 @@ def test_set_active_dataset_and_init_session_state(monkeypatch):
     monkeypatch.setattr(gs.st, "session_state", fake_state)
 
     gs.init_session_state()
-    assert fake_state["run_history"] == []
+    assert "run_history" not in fake_state
     assert fake_state["preview_baseline"] is None
 
     bundle = {"scenario_name": "disk_ds", "df": pd.DataFrame()}

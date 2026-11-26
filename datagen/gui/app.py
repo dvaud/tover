@@ -21,7 +21,6 @@ from gui.components.tab_generate import render_generate_tab  # noqa: E402
 from gui.components.tab_parameters import render_parameters_tab  # noqa: E402
 from gui.components.tab_preview import render_preview_tab  # noqa: E402
 from gui.components.tab_scenario import render_scenario_tab  # noqa: E402
-from gui.components.tab_train import render_train_tab  # noqa: E402
 from gui.state import compile_draft_yaml, compile_yaml_text, init_session_state, show_error  # noqa: E402
 
 UNEXPECTED_ERROR = (
@@ -33,7 +32,6 @@ _DRAFT_STEP_HEADERS = {
     "Parameters": "2. Parameters & population",
     "Preview session": "3. Preview session",
     "Generate dataset": "4. Generate dataset",
-    "Train & evaluate": "5. Train & evaluate",
 }
 
 
@@ -42,7 +40,7 @@ def _render_draft_step_notice(active_step: str, scenario_name: str, draft_missin
     bullets = "\n".join(f"- {item}" for item in draft_missing)
     body = (
         f"**{scenario_name}** is still a draft — finish setting it up in **Step 1 → Build** "
-        "before simulating or training."
+        "before simulating."
     )
     if bullets:
         body += f"\n\nStill needed:\n{bullets}"
@@ -86,7 +84,6 @@ def main() -> None:
         "Parameters": render_parameters_tab,
         "Preview session": render_preview_tab,
         "Generate dataset": render_generate_tab,
-        "Train & evaluate": render_train_tab,
     }[active_step]
     try:
         if active_step == "Scenario":

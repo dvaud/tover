@@ -138,9 +138,9 @@ See [real-data.md](real-data.md).
 uv run streamlit run gui/app.py
 ```
 
-Click **Run quick demo** for a result in one click, or go through the steps to see the scenario as a picture,
-change knobs, look inside one simulated session (clean against noisy values), generate a dataset and evaluate the
-model. See [gui/README.md](../gui/README.md).
+Click **Run quick demo** for a small dataset in one click, or go through the steps to see the scenario as a
+picture, change knobs, look inside one simulated session (clean against noisy values), and generate and export a
+dataset. The browser app makes the data only; test your model on the exported dataset (or with `sdg train`). See [gui/README.md](../gui/README.md).
 
 ## 8. Three things not to get wrong
 

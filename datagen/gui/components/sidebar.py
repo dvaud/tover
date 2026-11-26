@@ -368,10 +368,10 @@ def render_sidebar(
                 "measurements get sensor noise and summary features.\n"
                 "- **Connections**: how hidden factors influence one another and drive the measurements.\n"
                 "- **Noise**: sensor wobble, gaps, and errors added afterwards (never feeds back).\n"
-                "- **Features → Model → Predicted target**: each session is summarised into numbers, and a "
-                "model tries to predict the hidden **target** and assign a **stage**.\n"
+                "- **Features → Dataset**: each session is summarised into one row of numbers, alongside the "
+                "hidden **target** and its **stage**. Export it and test your model separately.\n"
                 "- **Caveat**: a model trained on synthetic data learns back the rules written in the "
-                "scenario (illustrative, not real-world evidence). Hidden values are never model inputs."
+                "scenario (illustrative, not real-world evidence). Keep hidden values out of model inputs."
             )
 
     # Render at most one modal dialog at top level
@@ -474,16 +474,9 @@ def render_pipeline_banner(
                 icon = ":material/check_circle:"
             else:
                 icon = ":material/dataset:"
-        elif step_name == "Train & evaluate":
-            if dataset is not None and ds_mismatches:
-                icon = ":material/warning:"
-            elif dataset is not None:
-                icon = ":material/check_circle:"
-            else:
-                icon = ":material/monitoring:"
 
         help_text = subtitle
-        if step_name in ("Generate dataset", "Train & evaluate") and ds_mismatches:
+        if step_name == "Generate dataset" and ds_mismatches:
             help_text = f"{subtitle} — Dataset is out of date ({'; '.join(ds_mismatches)})."
         elif step_name == "Scenario" and (unsaved or dirty):
             help_text = f"{subtitle} — You have unsaved changes."

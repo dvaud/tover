@@ -85,9 +85,7 @@ The first line of the output says in plain words how well the target is predicte
 regression) predicts the target well: R² = 0.74 … It puts 71 % of sessions in the right stage."* Details, a confusion matrix and the most
 important features follow; `metrics.json` and `pred_vs_true.png` are saved in `out/real`.
 
-In the browser (`uv run streamlit run gui/app.py`): Step 5 → **Load saved dataset from disk**, then pick or type
-`out/real`. It shows the same headline with charts. Sessions without a `label` are left out, here and in
-`sdg train`.
+Sessions without a `label` are left out of training.
 
 Two rules are built in and should not be bypassed:
 

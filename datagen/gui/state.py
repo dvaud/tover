@@ -15,7 +15,6 @@ import yaml
 
 from sdg import Scenario, ScenarioError, SessionResult, simulate_session
 from sdg.io import list_raw_sessions
-from sdg.ml import train_evaluate
 from sdg.validate import CompiledScenario
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -29,7 +28,6 @@ PIPELINE_STEPS: list[tuple[str, str]] = [
     ("Parameters", "Turn knobs, choose population size and seed"),
     ("Preview session", "Inspect one simulated session in detail"),
     ("Generate dataset", "Simulate a full population dataset"),
-    ("Train & evaluate", "See how well a model predicts the target"),
 ]
 
 # The ribbon above every step: each stage of the pipeline and the steps that work on it.
@@ -40,7 +38,6 @@ MENTAL_MODEL_STAGES: list[tuple[str, tuple[str, ...]]] = [
     ("Noise", ("Parameters", "Preview session")),  # the 'noise' knob
     ("Features", ("Preview session", "Generate dataset")),
     ("Target", ("Generate dataset",)),
-    ("Model", ("Train & evaluate",)),
 ]
 
 
@@ -160,52 +157,6 @@ def cached_simulate_session(
         if valid:
             sc = sc.with_params(**valid)
     return simulate_session(sc, seed=int(seed), participant=int(participant), session=int(session))
-
-
-@st.cache_data(max_entries=16)
-def _cached_train_evaluate_all(
-    df: pd.DataFrame,
-    stages: tuple[tuple[str, float], ...],
-    level: str,
-    n_splits: int,
-    seed: int,
-) -> dict[str, Any]:
-    """Run cached cross-validated regression and stage evaluation, keeping all feature coefficients."""
-    return train_evaluate(
-        df,
-        list(stages),
-        level=level,
-        n_splits=int(n_splits),
-        seed=int(seed),
-        top_k=None,
-    )
-
-
-def cached_train_evaluate(
-    df: pd.DataFrame,
-    stages: tuple[tuple[str, float], ...],
-    level: str,
-    n_splits: int,
-    seed: int = 0,
-    top_k: int | None = None,
-) -> dict[str, Any]:
-    """Return cached cross-validated evaluation without including ``top_k`` in the cache key.
-
-    Pass ``top_k=None`` (default) to receive all features sorted by ``abs(coef)`` and slice locally in the UI.
-    Passing an integer ``top_k`` slices ``coefficients`` on a shallow copy with zero CV retraining.
-    """
-    res = _cached_train_evaluate_all(df, stages, level, int(n_splits), int(seed))
-    if top_k is None:
-        return res
-    k = int(top_k)
-    coefs = dict(res["coefficients"])
-    for model_name in ("linear", "ridge"):
-        if model_name in coefs:
-            coefs[model_name] = coefs[model_name][:k]
-    return {**res, "coefficients": coefs}
-
-
-cached_train_evaluate.clear = _cached_train_evaluate_all.clear  # type: ignore[attr-defined]
 
 
 # ---- dataset provenance & staleness --------------------------------------------------------------------------
@@ -1055,8 +1006,6 @@ def init_session_state() -> None:
         st.session_state["seed"] = 42
     if "dataset" not in st.session_state:
         st.session_state["dataset"] = None
-    if "run_history" not in st.session_state:
-        st.session_state["run_history"] = []
     if "preview_baseline" not in st.session_state:
         st.session_state["preview_baseline"] = None
     if "preview_participant" not in st.session_state:

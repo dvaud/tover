@@ -23,13 +23,9 @@ def at():
 def test_quick_demo_has_no_false_stale_warning_across_all_steps(at):
     next(b for b in at.button if b.label == "Run quick demo").click().run()
     assert not at.exception and not at.error
-    assert at.session_state["active_step"] == "Train & evaluate"
-
-    # Step 5: no false mismatch warning right after quick demo
-    assert not any("does not match your current scenario" in w.value for w in at.warning)
+    assert at.session_state["active_step"] == "Generate dataset"
 
     # Step 4: shows friendly info about quick demo, NOT an alarming stale-settings warning
-    at.button(key="pipeline_step_4").click().run()
     assert not any("Settings changed since this dataset was generated" in w.value for w in at.warning)
     assert any("quick demo" in i.value.lower() for i in at.info)
 
@@ -38,15 +34,9 @@ def test_quick_demo_has_no_false_stale_warning_across_all_steps(at):
     assert not any("out of date" in w.value.lower() for w in at.warning)
 
 
-def test_step4_and_step5_settings_persist_across_step_switches(at):
-    # Run quick demo so Step 5 has a dataset
+def test_step4_settings_persist_across_step_switches(at):
     next(b for b in at.button if b.label == "Run quick demo").click().run()
-    assert at.session_state["active_step"] == "Train & evaluate"
-
-    # Change Step 5 settings
-    at.selectbox(key="train_inspect_model_input").set_value("linear").run()
-    at.radio(key="train_level_input").set_value("participant").run()
-    at.number_input(key="train_n_splits_input").set_value(3).run()
+    assert at.session_state["active_step"] == "Generate dataset"
 
     # Visit Step 4 and change export/worker preferences
     at.button(key="pipeline_step_4").click().run()
@@ -66,12 +56,6 @@ def test_step4_and_step5_settings_persist_across_step_switches(at):
     assert at.number_input(key="gen_jobs_input").value == 1
     assert at.number_input(key="gen_participants_input").value == 80
     assert at.number_input(key="gen_seed_input").value == 77
-
-    # Return to Step 5: evaluation settings persisted
-    at.button(key="pipeline_step_5").click().run()
-    assert at.selectbox(key="train_inspect_model_input").value == "linear"
-    assert at.radio(key="train_level_input").value == "participant"
-    assert at.number_input(key="train_n_splits_input").value == 3
 
 
 def test_build_remove_button_disables_for_non_simplifiable_and_labels_simplify_for_states(at):

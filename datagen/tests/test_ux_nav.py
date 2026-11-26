@@ -247,7 +247,7 @@ def test_quick_demo_provenance_and_staleness_on_knob_change(at):
     assert prov["sessions"] == 3
     assert prov["seed"] == 42
 
-    # Immediately after quick demo, neither sidebar nor Step 5 shows a false stale warning
+    # Immediately after quick demo, neither sidebar nor Step 4 shows a false stale warning
     assert not any("Out of date" in c.value for c in at.sidebar.caption)
     assert not any("does not match your current scenario" in w.value for w in at.warning)
 
@@ -255,9 +255,9 @@ def test_quick_demo_provenance_and_staleness_on_knob_change(at):
     at.button(key="pipeline_step_2").click().run()
     assert not any("out of date" in w.value.lower() for w in at.warning)
 
-    # Back on Step 1: button reads "View latest results →"
+    # Back on Step 1: button reads "View dataset →"
     at.button(key="pipeline_step_1").click().run()
-    assert any(b.label == "View latest results →" for b in at.button)
+    assert any(b.label == "View dataset →" for b in at.button)
 
     # Now change a knob on Step 2 -> sidebar shows changed knobs AND marks dataset out of date
     at.button(key="pipeline_step_2").click().run()
@@ -270,7 +270,7 @@ def test_quick_demo_provenance_and_staleness_on_knob_change(at):
 
     # Step 1 updates button label and displays Step 2 settings on the Quick demo card
     at.button(key="pipeline_step_1").click().run()
-    assert any(b.label == "View earlier results →" for b in at.button)
+    assert any(b.label == "View dataset →" for b in at.button)
     assert any("out of date" in c.value.lower() for c in at.caption)
     assert any("noise=2" in c.value for c in at.caption)
 
@@ -384,8 +384,8 @@ def test_diagram_trace_mode_toggle_in_overview(at):
     assert any("Switch to **Whole chain**" in c.value for c in at.caption)
 
 
-def test_clickable_five_step_progress_strip(at):
-    step_keys = [f"pipeline_step_{i}" for i in range(1, 6)]
+def test_clickable_four_step_progress_strip(at):
+    step_keys = [f"pipeline_step_{i}" for i in range(1, 5)]
     for k in step_keys:
         assert any(b.key == k for b in at.button), f"missing {k}"
 
@@ -417,4 +417,4 @@ def test_render_pipeline_banner_backwards_compatible():
         "render_pipeline_banner('Parameters')\n"
     ).run()
     assert not app.exception, app.exception
-    assert len([b for b in app.button if (b.key or "").startswith("pipeline_step_")]) == 5
+    assert len([b for b in app.button if (b.key or "").startswith("pipeline_step_")]) == 4

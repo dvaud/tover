@@ -10,7 +10,6 @@ import pytest
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
-from gui.components.tab_train import results_headline  # noqa: E402
 from gui.diagram import build_overview_svg  # noqa: E402
 from sdg import Scenario  # noqa: E402
 from sdg.describe import node_sentence  # noqa: E402
@@ -31,7 +30,6 @@ _STEP_INDEX = {
     "Parameters": 2,
     "Preview session": 3,
     "Generate dataset": 4,
-    "Train & evaluate": 5,
 }
 
 
@@ -99,7 +97,7 @@ def test_invalid_yaml_shows_issues_not_a_traceback(at):
 
 
 @pytest.mark.parametrize("scenario_file", ["tovertafel_demo.yaml", "machine_wear.yaml"])
-def test_all_five_steps_generate_and_train(at, scenario_file, tmp_path):
+def test_all_steps_generate_dataset(at, scenario_file, tmp_path):
     sel = at.selectbox(key="sidebar_scenario_select")
     sel.set_value(next(o for o in sel.options if o.endswith(scenario_file))).run()
     for step in ["Scenario", "Parameters", "Preview session", "Generate dataset"]:
@@ -116,10 +114,7 @@ def test_all_five_steps_generate_and_train(at, scenario_file, tmp_path):
     assert (tmp_path / "run" / "features.parquet").exists()
     assert any("Dataset:" in c.value for c in at.sidebar.caption)  # the checklist sees the new dataset at once
     assert not any("already holds a dataset" in c.value for c in at.caption)  # no false overwrite warning
-    _goto(at, "Train & evaluate")
-    assert not at.error, [e.value for e in at.error]
-    assert at.dataframe  # metrics table rendered
-    assert any("R² =" in m.value for m in at.markdown)
+    assert at.dataframe  # dataset preview rendered
 
 
 def test_reapplying_unchanged_yaml_keeps_population_settings(at):
@@ -134,18 +129,18 @@ def test_reapplying_unchanged_yaml_keeps_population_settings(at):
 
 
 @pytest.mark.parametrize("scenario_file", ["tovertafel_demo.yaml", "machine_wear.yaml"])
-def test_quick_demo_runs_and_shows_results(at, scenario_file):
+def test_quick_demo_runs_and_shows_dataset(at, scenario_file):
     sel = at.selectbox(key="sidebar_scenario_select")
     sel.set_value(next(o for o in sel.options if o.endswith(scenario_file))).run()
     assert not at.exception
     next(b for b in at.button if b.label == "Run quick demo").click().run()
     assert not at.exception and not at.error, [e.value for e in at.error]
-    assert at.session_state["active_step"] == "Train & evaluate"
+    assert at.session_state["active_step"] == "Generate dataset"
     ds = at.session_state["dataset"]
     assert ds is not None and ds.get("is_quick_demo") is True
     assert len(ds["df"]) == 100 * 3
     assert at.dataframe
-    assert any("R² =" in m.value and "right stage" in m.value for m in at.markdown)
+    assert any("Dataset:" in s.value and "quick demo" in s.value for s in at.subheader)
 
 
 def test_reset_population_and_reload_reset_population_widgets(at):
@@ -249,38 +244,6 @@ def test_overview_svg_renders_for_both_scenarios(scenario_file):
     assert 'opacity="0.18"' in svg_focus or 'opacity="0.16"' in svg_focus
 
 
-def test_results_headline_bands():
-    def _res(r2: float, bal: float, level: str = "session"):
-        return {
-            "level": level,
-            "metrics": {"ridge": {"r2_mean": r2, "balanced_accuracy": bal}},
-        }
-
-    h1, n1 = results_headline(_res(0.18, 0.42), "wear")
-    assert "weakly" in h1 and "42%" in h1 and n1 is None
-
-    h2, n2 = results_headline(_res(0.45, 0.61), "wear")
-    assert "moderately well" in h2 and n2 is None
-
-    h3, n3 = results_headline(_res(0.83, 0.78), "severity_now")
-    assert "well" in h3 and "0.83" in h3 and "78%" in h3 and "sessions" in h3 and n3 is None
-
-    h4, n4 = results_headline(_res(0.92, 0.89, level="participant"), "severity_now")
-    assert "very high" in h4 and "participants" in h4 and n4 is not None and "synthetic data" in n4
-
-
-def test_results_headline_matches_cli_for_negative_r2_and_small_data():
-    """Bug: a negative R² was called 'weakly', and the small-data warning `sdg train` gives was missing."""
-    res = {"level": "session", "n_participants": 12, "stages": [("a", 1), ("b", 2), ("c", 3)],
-           "metrics": {"ridge": {"r2_mean": -0.4, "balanced_accuracy": 0.4}}}
-    h, note = results_headline(res, "wear")
-    assert "no better than guessing the average" in h and "weakly" not in h
-    assert "guessing would give 33%" in h
-    assert note is not None and "Only 12 participants" in note
-    res["n_participants"] = 5
-    assert "Too little data" in results_headline(res, "wear")[1]
-
-
 def test_sidebar_status_lines_are_separate_lines(at):
     """Active dataset status uses markdown line breaks (not collapsed onto one line) without duplicating scenario validity."""
     assert not any("Scenario valid" in c.value for c in at.sidebar.caption)
@@ -311,24 +274,6 @@ def test_state_bands_size_per_track_so_a_single_track_is_visible():
         assert isinstance(chart.height, alt.Step)
     spec = categorical_bands_chart(runs, None, ["a", "b"], x_domain=(0.0, 9.0)).to_dict()
     assert spec["encoding"]["x"]["scale"]["domain"] == [0.0, 9.0]
-
-
-def test_train_step_drops_sessions_without_a_target(tmp_path, monkeypatch):
-    """Bug: a real-data feature table with some empty labels crashed training ('Input y contains NaN')."""
-    import gui.state as gs
-    from sdg import simulate
-
-    sc = Scenario.from_yaml(SCENARIOS_DIR / "machine_wear.yaml")
-    out = tmp_path / "out" / "real"
-    df = simulate(sc, participants=12, sessions=2, seed=1, jobs=1, out=out)
-    df.loc[df.index[:5], "label"] = float("nan")
-    df.to_parquet(out / "features.parquet")
-    monkeypatch.setattr(gs, "OUT_DIR", tmp_path / "out")
-    app = AppTest.from_file(APP, default_timeout=60).run()
-    _goto(app, "Train & evaluate")
-    assert not app.error, [e.value for e in app.error]
-    assert any("5 session(s) without a target value are left out" in c.value for c in app.caption)
-    assert any("R² =" in m.value for m in app.markdown)
 
 
 def test_diagram_is_a_standalone_svg_for_st_image():

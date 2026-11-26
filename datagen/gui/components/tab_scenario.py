@@ -1,4 +1,4 @@
-"""Step 1: Scenario overview, one-click quick demo, readable diagram, Build view, and safe YAML editor."""
+"""Step 1: Scenario overview, one-click quick demo dataset, readable diagram, Build view, and safe YAML editor."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from gui.diagram import build_overview_svg, svg_for_image
 from gui.state import (
     apply_edit,
     apply_scenario_overrides,
-    cached_train_evaluate,
     compile_draft_yaml,
     compile_yaml_text,
     current_run_signature,
@@ -51,7 +50,7 @@ def _format_issue_line(yaml_text: str, path: str, msg: str) -> str:
 
 
 def _run_quick_demo(sc: Scenario, cs: CompiledScenario, demo_p: int, demo_s: int) -> None:
-    """Generate a compact demo dataset and evaluate a model in one click."""
+    """Simulate a compact demo dataset in memory and open it in Step 4."""
     overrides: dict[str, float] = st.session_state.get("param_overrides", {})
     seed = int(st.session_state.get("seed", 42))
     eff_sc, eff_cs, err = apply_scenario_overrides(
@@ -65,7 +64,7 @@ def _run_quick_demo(sc: Scenario, cs: CompiledScenario, demo_p: int, demo_s: int
     progress_bar = st.progress(0.0, text=f"Simulating 0 of {demo_p} {unit_pl}…")
 
     def _on_progress(done: int, total: int) -> None:
-        frac = min(0.85, 0.85 * done / max(1, total))
+        frac = min(0.95, 0.95 * done / max(1, total))
         progress_bar.progress(frac, text=f"Simulated {done} of {total} {unit_pl}…")
 
     t0 = time.perf_counter()
@@ -85,25 +84,8 @@ def _run_quick_demo(sc: Scenario, cs: CompiledScenario, demo_p: int, demo_s: int
         return
     sim_s = time.perf_counter() - t0
 
-    progress_bar.progress(0.9, text="Training and evaluating the model…")
-    stages = list(eff_cs.stages)
-    n_splits = min(5, max(2, int(df["participant_id"].nunique())))
-    try:
-        cached_train_evaluate(
-            df,
-            tuple((str(n), float(m)) for n, m in stages),
-            level="session",
-            n_splits=n_splits,
-            seed=0,
-            top_k=15,
-        )
-    except Exception as exc:
-        progress_bar.empty()
-        show_error("The quick demo could not train the model.", exc)
-        return
-
     total_s = time.perf_counter() - t0
-    progress_bar.progress(1.0, text="Done. Opening the results…")
+    progress_bar.progress(1.0, text="Done. Opening the dataset…")
 
     validated_yaml = st.session_state.get("validated_yaml", "")
     provenance = current_run_signature(
@@ -120,7 +102,7 @@ def _run_quick_demo(sc: Scenario, cs: CompiledScenario, demo_p: int, demo_s: int
         "out_dir": None,
         "manifest": None,
         "provenance": provenance,
-        "stages": stages,
+        "stages": list(eff_cs.stages),
         "stages_source": "quick demo",
         "label_node": eff_cs.label_node,
         "scenario_name": eff_sc.name,
@@ -132,7 +114,7 @@ def _run_quick_demo(sc: Scenario, cs: CompiledScenario, demo_p: int, demo_s: int
         "demo_sessions": demo_s,
         "timings_s": {"simulate": round(sim_s, 3), "total": round(total_s, 3)},
     }
-    st.session_state["_next_step"] = "Train & evaluate"
+    st.session_state["_next_step"] = "Generate dataset"
     st.rerun()
 
 
@@ -307,7 +289,7 @@ def render_scenario_tab(
                 checks = [
                     (bool(active_cs.blocks), "At least one hidden factor"),
                     (bool(active_cs.label_node), "Target chosen"),
-                    (bool(active_cs.channels), "At least one measurement (needed for training)"),
+                    (bool(active_cs.channels), "At least one measurement (needed for features)"),
                 ]
                 lines = [
                     f"- {':material/check_circle:' if ok else ':material/radio_button_unchecked:'} {lbl}"
@@ -346,7 +328,7 @@ def render_scenario_tab(
                 if dataset is None:
                     st.markdown(
                         f"**Try a quick demo:** simulate **{demo_p} {unit_pl} × {demo_s} {sess_pl}** with "
-                        f"**{sc.name}** and evaluate how well a model predicts **{cs.label_node}** — in one click."
+                        f"**{sc.name}** and open the dataset (features plus the **{cs.label_node}** target) — in one click."
                     )
                     st.caption(f"Uses Step 2 settings: seed **{seed}**, {knob_note}.")
                 else:
@@ -366,12 +348,11 @@ def render_scenario_tab(
                 if dataset is None:
                     run_demo = st.button("Run quick demo", type="primary", width="stretch", icon=":material/play_arrow:")
                 else:
-                    results_label = "View earlier results →" if ds_mismatches else "View latest results →"
                     st.button(
-                        results_label,
+                        "View dataset →",
                         type="primary" if not ds_mismatches else "secondary",
                         width="stretch",
-                        on_click=lambda: st.session_state.__setitem__("active_step", "Train & evaluate"),
+                        on_click=lambda: st.session_state.__setitem__("active_step", "Generate dataset"),
                     )
                     run_demo = st.button(
                         "Run quick demo",
