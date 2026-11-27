@@ -916,6 +916,7 @@ def save_scenario_as(file_name: str, overwrite: bool = False, *, text: str | Non
     st.session_state["validated_source"] = str(path)
     st.session_state["selected_scenario_path"] = str(path)
     st.session_state["_pending_scenario_select"] = str(path)
+    remember_scenario_in_url(path)
     set_working_text(text)
     return path
 
@@ -956,10 +957,28 @@ def new_blank_scenario(file_name: str) -> Path:
     return new_scenario_from_template(file_name, blank=True)
 
 
+def remember_scenario_in_url(path: Path | str) -> None:
+    """Put the open scenario's file name in the page address (``?scenario=…``) so a browser reload reopens it."""
+    try:
+        st.query_params["scenario"] = Path(path).name
+    except Exception:  # no browser session (e.g. plain tests): nothing to remember
+        pass
+
+
+def scenario_from_url(files: list[Path]) -> Path | None:
+    """The scenario named by ``?scenario=…`` in the page address, if it is one of ``files``."""
+    try:
+        wanted = st.query_params.get("scenario")
+    except Exception:
+        return None
+    return next((f for f in files if f.name == wanted), None) if wanted else None
+
+
 def load_scenario_into_state(path: Path) -> None:
     """Load a scenario file from disk into session state and reset per-scenario overrides."""
     text = read_scenario_text(path)
     st.session_state["selected_scenario_path"] = str(path)
+    remember_scenario_in_url(path)
     st.session_state.pop("yaml_editor", None)
     st.session_state["yaml_draft"] = text
     st.session_state["validated_yaml"] = text
@@ -1015,8 +1034,11 @@ def init_session_state() -> None:
 
     if "selected_scenario_path" not in st.session_state:
         if files:
-            # Prefer tovertafel_demo.yaml if present, else first scenario
-            default_file = next((f for f in files if f.name == "tovertafel_demo.yaml"), files[0])
+            # Reopen the scenario named in the page address (survives a browser reload); else
+            # tovertafel_demo.yaml if present, else the first scenario
+            default_file = scenario_from_url(files) or next(
+                (f for f in files if f.name == "tovertafel_demo.yaml"), files[0]
+            )
             load_scenario_into_state(default_file)
         else:
             st.session_state["selected_scenario_path"] = ""

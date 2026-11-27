@@ -399,3 +399,35 @@ def test_save_scenario_as_protects_shipped_and_other_user_files(tmp_path, monkey
     with pytest.raises(FileExistsError):
         gs.save_scenario_as("user_two", overwrite=False)
     assert gs.save_scenario_as("user_two", overwrite=True) == second_user
+
+
+def test_open_scenario_is_remembered_in_the_url_and_reopened(tmp_path, monkeypatch):
+    """A browser reload starts a fresh session: it must reopen the scenario named in ``?scenario=…``."""
+    gs = _import_gui_state()
+    demo_text = DEMO_PATH.read_text(encoding="utf-8")
+    (tmp_path / "tovertafel_demo.yaml").write_text(demo_text, encoding="utf-8")
+    fake_state: dict = {
+        "selected_scenario_path": str(tmp_path / "tovertafel_demo.yaml"),
+        "validated_yaml": demo_text,
+        "validated_source": str(tmp_path / "tovertafel_demo.yaml"),
+    }
+    fake_query: dict = {}
+    monkeypatch.setattr(gs, "SCENARIOS_DIR", tmp_path)
+    monkeypatch.setattr(gs.st, "session_state", fake_state)
+    monkeypatch.setattr(gs.st, "query_params", fake_query)
+
+    saved = gs.save_scenario_as("my_work", overwrite=False)
+    assert fake_query["scenario"] == "my_work.yaml"
+
+    # Reload the page: new session, same address
+    fresh_state: dict = {}
+    monkeypatch.setattr(gs.st, "session_state", fresh_state)
+    gs.init_session_state()
+    assert fresh_state["selected_scenario_path"] == str(saved)
+    assert "name: my_work" in fresh_state["validated_yaml"]
+
+    # An unknown name in the address falls back to the demo
+    fake_query["scenario"] = "gone.yaml"
+    fresh_state.clear()
+    gs.init_session_state()
+    assert fresh_state["selected_scenario_path"] == str(tmp_path / "tovertafel_demo.yaml")

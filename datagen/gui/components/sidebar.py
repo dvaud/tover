@@ -197,11 +197,12 @@ def _unsaved_changes_dialog(sc: Scenario | None) -> None:
     if unsaved:
         if c_save.button("Save & continue", type="primary", width="stretch", key="unsaved_save_continue"):
             try:
-                save_scenario_as(save_name, overwrite=overwrite)
+                saved = save_scenario_as(save_name, overwrite=overwrite)
             except (FileExistsError, ValueError) as exc:
                 st.error(str(exc))
             else:
-                _execute_nav_action(kind, target)
+                # A shipped example is saved as a copy: reload that copy, not the untouched original.
+                _execute_nav_action(kind, str(saved) if kind == "reload" else target)
                 st.rerun()
     else:
         if c_save.button("Open YAML", type="primary", width="stretch", key="unsaved_open_yaml"):
